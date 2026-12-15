@@ -1,0 +1,113 @@
+name: Signed 0.1.0 installer smoke
+on:
+  push:
+    branches: [verify/stencilcraft-0.1.0-signed-installers]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Fetch and verify exact signed installers
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $draft = gh api repos/storytold/stencilcraft/releases/482371144 | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or !$draft.draft -or $draft.target_commitish -ne 'bfe4e28c169b54605bb42e6a2b2a0b8774c14267') { throw 'Wrong draft' }
+          curl.exe --fail --location --retry 3 --header "Authorization: Bearer $env:GH_TOKEN" --header 'Accept: application/octet-stream' --output sc.msi https://api.github.com/repos/storytold/stencilcraft/releases/assets/884702132
+          if ($LASTEXITCODE -ne 0) { throw 'Draft download failed' }
+          curl.exe --fail --location --retry 3 --output vc.msi https://github.com/storytold/vectorcraft/releases/download/v0.25.2/vectorcraft-0.25.2-windows-x64.msi
+          if ($LASTEXITCODE -ne 0) { throw 'VectorCraft download failed' }
+          if ((Get-FileHash sc.msi).Hash -ne '80774585432657e98584d39943cc4090d6924a5797889999f4b47c6f97efb4f1') { throw 'Wrong StencilCraft artifact hash' }
+          if ((Get-FileHash vc.msi).Hash -ne 'cf2aee1b1b611b4503a5c4dc5f4791d4c0067c53429bf3288918a53fb0e01320') { throw 'Wrong VectorCraft artifact hash' }
+          foreach ($f in 'sc.msi','vc.msi') {
+            $sig = Get-AuthenticodeSignature $f
+            if ($sig.Status -ne 'Valid') { throw "Signature on $f is not valid: $($sig.Status)" }
+            Write-Host "$f signed by $($sig.SignerCertificate.Subject)"
+          }
+      - name: Install both, exercise their CLIs, and uninstall StencilCraft
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Invoke-Msi($op, $file, $extra) {
+            $path = Join-Path $PWD $file
+            $msiArgs = @($op, ('"' + $path + '"'), '/qn', '/norestart') + @($extra | Where-Object { $_ })
+            $proc = Start-Process msiexec.exe -ArgumentList $msiArgs -Wait -PassThru
+            if ($proc.ExitCode -notin 0,3010) { throw "MSI $op $file failed: $($proc.ExitCode)" }
+          }
+          function Get-Registration($name) {
+            $root = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'
+            @(Get-ItemProperty "$root\*" | Where-Object DisplayName -eq $name)
+          }
+          function Invoke-Version($dir,$binary) {
+            $exe = Join-Path $env:ProgramFiles "$dir\$binary"
+            if (!(Test-Path $exe)) { throw "$exe missing" }
+            & $exe --version
+            if ($LASTEXITCODE -ne 0) { throw "$exe version command failed" }
+          }
+          Invoke-Msi '/i' 'vc.msi' 'ALLUSERS=1'
+          $vc = Get-Registration 'VectorCraft'
+          if ($vc.Count -ne 1) { throw 'VectorCraft not registered before StencilCraft install' }
+          Invoke-Version 'VectorCraft' 'vectorcraft-cli.exe'
+          Invoke-Msi '/i' 'sc.msi' 'ALLUSERS=1'
+          if ((Get-Registration 'StencilCraft').Count -ne 1 -or (Get-Registration 'VectorCraft').PSChildName -ne $vc.PSChildName) { throw 'Both original registrations must coexist' }
+          Invoke-Version 'VectorCraft' 'vectorcraft-cli.exe'
+          Invoke-Version 'StencilCraft' 'stencilcraft-cli.exe'
+          Invoke-Msi '/x' 'sc.msi' ''
+          if ((Get-Registration 'StencilCraft').Count -ne 0 -or (Get-Registration 'VectorCraft').PSChildName -ne $vc.PSChildName) { throw 'Removing StencilCraft broke registrations' }
+          Invoke-Version 'VectorCraft' 'vectorcraft-cli.exe'
+  freebsd:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Download the exact signed draft package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/storytold/stencilcraft/releases/482371144 --jq '.draft and .target_commitish=="bfe4e28c169b54605bb42e6a2b2a0b8774c14267"' | grep -Fx true
+          gh api -H 'Accept: application/octet-stream' repos/storytold/stencilcraft/releases/assets/884700093 > stencilcraft.pkg
+          echo 'e6db1ce480f677656a27e7a2adffa176884cde772aa1e89b20e5cd26c2c3f1d6  stencilcraft.pkg' | sha256sum --check
+      - name: Install on clean FreeBSD 15.1 and launch
+        uses: step-security/freebsd-vm@a2f5754275f7b0d5cea7f2762c9960727950f128
+        with:
+          release: '15.1'
+          cpu: 2
+          mem: 6144
+          copyback: false
+          disable-cache: true
+          run: |
+            set -eu
+            freebsd-version
+            export ASSUME_ALWAYS_YES=yes
+            pkg bootstrap -y
+            pkg install -y ./stencilcraft.pkg
+            pkg info stencilcraft
+            stencilcraft-cli --version
+            stencilcraft-cli make-starter --out /tmp/starter.stencilcraft
+            stencilcraft-cli run --in /tmp/starter.stencilcraft --export /tmp/starter.svg
+            test -s /tmp/starter.svg
+            pkg install -y xorg-vfbserver xauth
+            export STENCILCRAFT_PROFILE_ROOT=$(mktemp -d /tmp/stencil-settings.XXXXXX)
+            export XDG_RUNTIME_DIR=$(mktemp -d /tmp/stencil-runtime.XXXXXX)
+            Xvfb :97 -screen 0 1280x800x24 >/tmp/stencil-xvfb.log 2>&1 &
+            xpid=$!
+            trap 'kill "$xpid" 2>/dev/null || true' EXIT
+            sleep 2
+            export DISPLAY=:97
+            stencilcraft --control 27983 >/tmp/stencil-desktop.log 2>&1 &
+            app=$!
+            trap 'cat /tmp/stencil-desktop.log; kill "$app" "$xpid" 2>/dev/null || true' EXIT
+            command='{"id":1,"method":"doc.open","params":{"path":"/tmp/starter.stencilcraft"}}'
+            for n in $(jot 20); do
+              kill -0 "$app"
+              if printf '%s\n' "$command" | nc -N -w 2 127.0.0.1 27983 | grep -F '"ok":true'; then
+                exit 0
+              fi
+              sleep 1
+            done
+            exit 1
+
