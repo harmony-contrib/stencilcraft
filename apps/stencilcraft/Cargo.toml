@@ -6,6 +6,10 @@ license.workspace = true
 rust-version.workspace = true
 description = "StencilCraft: the StencilCraft desktop app (cut preparation in pure Rust)"
 
+[lib]
+name = "stencilcraft"
+path = "src/lib.rs"
+
 [[bin]]
 name = "stencilcraft"
 path = "src/main.rs"
@@ -18,7 +22,7 @@ craft-automation = { workspace = true, features = ["ui"] }
 craft-draw = { workspace = true }
 craft-settings = { workspace = true }
 craft-theme = { workspace = true }
-craft-ui = { workspace = true, features = ["app"] }
+craft-ui = { workspace = true }
 craft-behavior = { workspace = true }
 craft-host = { workspace = true }
 craft-i18n = { workspace = true }
@@ -29,8 +33,7 @@ craft-keymap = { workspace = true }
 craft-menu = { workspace = true }
 craft-nightly = { workspace = true }
 craft-window = { workspace = true, features = ["ui"] }
-eframe = { workspace = true }
-rfd = { workspace = true }
+eframe = { workspace = true, default-features = false, features = ["persistence", "default_fonts"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 stencilcraft-doc = { workspace = true }
@@ -54,7 +57,12 @@ kurbo = { workspace = true }
 log = { workspace = true }
 tiny-skia = { workspace = true }
 
+[target.'cfg(all(not(target_arch = "wasm32"), not(target_env = "ohos")))'.dependencies]
+eframe = { workspace = true, features = ["accesskit", "clipboard", "default_fonts", "links", "persistence", "system_fonts", "wayland", "wgpu", "x11"] }
+rfd = { workspace = true }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+eframe = { workspace = true, features = ["default_fonts", "persistence", "web_screen_reader", "wgpu"] }
 rfd = { workspace = true, features = ["file-handle-inner"] }
 craft-file-import = { workspace = true }
 js-sys = "0.3"
@@ -72,7 +80,9 @@ vectorcraft-text = { workspace = true, features = ["test-fonts"] }
 egui_kittest = { version = "0.37", features = ["eframe"] }
 
 [features]
-default = ["usb", "bluetooth"]
+default = ["upstream-branding", "usb", "bluetooth"]
+# Downstream distributions can omit upstream trademark artwork and supply Branding via Services.
+upstream-branding = []
 usb = ["stencilcraft-engine/usb"]
 bluetooth = ["stencilcraft-engine/bluetooth"]
 

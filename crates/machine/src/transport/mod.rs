@@ -23,14 +23,18 @@ mod web_usb;
 #[cfg(all(feature = "webusb", target_arch = "wasm32"))]
 pub use web_usb::WebUsbTransport;
 
-#[cfg(all(feature = "bluetooth", target_os = "linux"))]
+#[cfg(all(feature = "bluetooth", target_os = "linux", not(target_env = "ohos")))]
 mod ble;
 #[cfg(all(feature = "bluetooth", any(target_os = "macos", target_os = "windows")))]
 mod ble_central;
 #[cfg(any(
     all(
         feature = "bluetooth",
-        any(target_os = "linux", target_os = "macos", target_os = "windows")
+        any(
+            all(target_os = "linux", not(target_env = "ohos")),
+            target_os = "macos",
+            target_os = "windows"
+        )
     ),
     all(feature = "web-bluetooth", target_arch = "wasm32"),
 ))]
@@ -48,35 +52,47 @@ pub use {
     silhouette_ble_probe::SilhouetteBleProbe,
     web_bluetooth::{probe_silhouette_ble, probe_silhouette_ble_by_service},
 };
-#[cfg(all(feature = "bluetooth", target_os = "linux"))]
+#[cfg(all(feature = "bluetooth", target_os = "linux", not(target_env = "ohos")))]
 mod bluetooth;
 mod net;
-#[cfg(feature = "serial")]
+#[cfg(all(
+    feature = "serial",
+    not(target_arch = "wasm32"),
+    not(target_env = "ohos")
+))]
 mod serial;
 #[cfg(all(
     feature = "usb",
-    not(any(target_arch = "wasm32", target_os = "freebsd"))
+    not(any(target_arch = "wasm32", target_os = "freebsd", target_env = "ohos"))
 ))]
 mod usb;
 
-#[cfg(all(feature = "bluetooth", target_os = "linux"))]
+#[cfg(all(feature = "bluetooth", target_os = "linux", not(target_env = "ohos")))]
 pub use ble::{BleTransport, list_ble_devices, list_classic_devices};
 #[cfg(all(feature = "bluetooth", any(target_os = "macos", target_os = "windows")))]
 pub use ble_central::{BleTransport, list_ble_devices};
-#[cfg(all(feature = "bluetooth", target_os = "linux"))]
+#[cfg(all(feature = "bluetooth", target_os = "linux", not(target_env = "ohos")))]
 pub use bluetooth::BluetoothTransport;
 pub use net::TcpTransport;
-#[cfg(feature = "serial")]
+#[cfg(all(
+    feature = "serial",
+    not(target_arch = "wasm32"),
+    not(target_env = "ohos")
+))]
 pub use serial::SerialTransport;
 #[cfg(all(
     feature = "usb",
-    not(any(target_arch = "wasm32", target_os = "freebsd"))
+    not(any(target_arch = "wasm32", target_os = "freebsd", target_env = "ohos"))
 ))]
 pub use usb::{UsbTransport, list_usb_devices};
 
 #[cfg(all(
     feature = "bluetooth",
-    any(target_os = "linux", target_os = "macos", target_os = "windows")
+    any(
+        all(target_os = "linux", not(target_env = "ohos")),
+        target_os = "macos",
+        target_os = "windows"
+    )
 ))]
 fn ensure_blocking_context() -> Result<(), crate::MachineError> {
     if tokio::runtime::Handle::try_current().is_ok() {
@@ -428,7 +444,7 @@ impl TransportSpec {
 
 #[cfg(all(
     feature = "usb",
-    not(any(target_arch = "wasm32", target_os = "freebsd"))
+    not(any(target_arch = "wasm32", target_os = "freebsd", target_env = "ohos"))
 ))]
 fn open_usb(location: Option<&str>) -> Result<Box<dyn Transport>, MachineError> {
     Ok(Box::new(UsbTransport::open(location)?))
@@ -436,7 +452,7 @@ fn open_usb(location: Option<&str>) -> Result<Box<dyn Transport>, MachineError> 
 
 #[cfg(not(all(
     feature = "usb",
-    not(any(target_arch = "wasm32", target_os = "freebsd"))
+    not(any(target_arch = "wasm32", target_os = "freebsd", target_env = "ohos"))
 )))]
 fn open_usb(_location: Option<&str>) -> Result<Box<dyn Transport>, MachineError> {
     Err(MachineError::Config(
@@ -444,12 +460,20 @@ fn open_usb(_location: Option<&str>) -> Result<Box<dyn Transport>, MachineError>
     ))
 }
 
-#[cfg(feature = "serial")]
+#[cfg(all(
+    feature = "serial",
+    not(target_arch = "wasm32"),
+    not(target_env = "ohos")
+))]
 fn open_serial(path: &str, baud: u32) -> Result<Box<dyn Transport>, MachineError> {
     Ok(Box::new(SerialTransport::open(path, baud)?))
 }
 
-#[cfg(not(feature = "serial"))]
+#[cfg(not(all(
+    feature = "serial",
+    not(target_arch = "wasm32"),
+    not(target_env = "ohos")
+)))]
 fn open_serial(_path: &str, _baud: u32) -> Result<Box<dyn Transport>, MachineError> {
     Err(MachineError::Config(
         "serial support is not built in: rebuild with --features serial".to_string(),

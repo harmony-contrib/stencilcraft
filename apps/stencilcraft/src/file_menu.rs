@@ -2,6 +2,8 @@
 //! export to PDF/PNG/JPEG, Save Selection As and Close Tab.
 
 use crate::StencilApp;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::services::{FileDialogRequest, FileFilter};
 
 /// A vector format File › Import reads (through `stencilcraft-import`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,23 +73,27 @@ impl StencilApp {
             .filter(|capability| capability.raster)
             .flat_map(|capability| capability.extensions.iter().copied())
             .collect();
-        if let Some(path) = rfd::FileDialog::new()
-            .add_filter("Raster images", &extensions)
-            .pick_file()
-        {
-            self.import_image(path);
-        }
+        self.start_file_dialog(
+            FileDialogRequest::OpenFile {
+                filters: vec![FileFilter::new("Raster images", &extensions)],
+            },
+            |app, path| {
+                app.import_image(path);
+            },
+        );
     }
 
     #[cfg(not(target_arch = "wasm32"))]
     pub fn import_vector_dialog(&mut self, kind: ImportKind) {
         let (name, extensions) = kind.filter();
-        if let Some(path) = rfd::FileDialog::new()
-            .add_filter(name, extensions)
-            .pick_file()
-        {
-            self.import_svg(path);
-        }
+        self.start_file_dialog(
+            FileDialogRequest::OpenFile {
+                filters: vec![FileFilter::new(name, extensions)],
+            },
+            |app, path| {
+                app.import_svg(path);
+            },
+        );
     }
 
     /// The document as `kind`'s bytes.
@@ -103,20 +109,21 @@ impl StencilApp {
 
     #[cfg(not(target_arch = "wasm32"))]
     pub fn export_dialog(&mut self, kind: ExportKind) {
-        let Some(path) = rfd::FileDialog::new()
-            .add_filter(kind.label(), &[kind.extension()])
-            .set_file_name(format!("{}.{}", kind.file_stem(), kind.extension()))
-            .save_file()
-        else {
-            return;
-        };
-        self.status = match self
-            .export_bytes(kind)
-            .and_then(|bytes| std::fs::write(&path, bytes).map_err(|e| e.to_string()))
-        {
-            Ok(()) => format!("exported {} to {}", kind.label(), path.display()),
-            Err(e) => format!("{} export failed: {e}", kind.label()),
-        };
+        self.start_file_dialog(
+            FileDialogRequest::SaveFile {
+                suggested_name: format!("{}.{}", kind.file_stem(), kind.extension()),
+                filters: vec![FileFilter::new(kind.label(), &[kind.extension()])],
+            },
+            move |app, path| {
+                app.status = match app
+                    .export_bytes(kind)
+                    .and_then(|bytes| std::fs::write(&path, bytes).map_err(|e| e.to_string()))
+                {
+                    Ok(()) => format!("exported {} to {}", kind.label(), path.display()),
+                    Err(e) => format!("{} export failed: {e}", kind.label()),
+                };
+            },
+        );
     }
 
     /// Save the current artwork as another file without changing the open tab, save point,
@@ -136,21 +143,25 @@ impl StencilApp {
             self.doc_title,
             stencilcraft_doc::FORMAT_EXTENSION
         );
-        let Some(path) = rfd::FileDialog::new()
-            .add_filter("StencilCraft", &[stencilcraft_doc::FORMAT_EXTENSION])
-            .set_file_name(suggested_name)
-            .save_file()
-        else {
-            return;
-        };
-        let Some(path) = path.to_str() else {
-            self.status = "File name is not valid Unicode".to_owned();
-            return;
-        };
-        self.status = match self.save_copy_to(path) {
-            Ok(()) => format!("saved a copy to {path}"),
-            Err(error) => error,
-        };
+        self.start_file_dialog(
+            FileDialogRequest::SaveFile {
+                suggested_name,
+                filters: vec![FileFilter::new(
+                    self.display_name(),
+                    &[stencilcraft_doc::FORMAT_EXTENSION],
+                )],
+            },
+            |app, path| {
+                let Some(path) = path.to_str() else {
+                    app.status = "File name is not valid Unicode".to_owned();
+                    return;
+                };
+                app.status = match app.save_copy_to(path) {
+                    Ok(()) => format!("saved a copy to {path}"),
+                    Err(error) => error,
+                };
+            },
+        );
     }
 
     /// A copy of the document holding only the selected shapes (groups and pages kept).
@@ -176,18 +187,22 @@ impl StencilApp {
             self.status = "select shapes to save".to_string();
             return;
         };
-        let Some(path) = rfd::FileDialog::new()
-            .add_filter("StencilCraft", &[stencilcraft_doc::FORMAT_EXTENSION])
-            .set_file_name(format!("selection.{}", stencilcraft_doc::FORMAT_EXTENSION))
-            .save_file()
-        else {
-            return;
-        };
-        let path = path.to_string_lossy().into_owned();
-        self.status = match stencilcraft_doc::save_to(&doc, &path) {
-            Ok(()) => format!("saved the selection to {path}"),
-            Err(e) => e.to_string(),
-        };
+        self.start_file_dialog(
+            FileDialogRequest::SaveFile {
+                suggested_name: format!("selection.{}", stencilcraft_doc::FORMAT_EXTENSION),
+                filters: vec![FileFilter::new(
+                    self.display_name(),
+                    &[stencilcraft_doc::FORMAT_EXTENSION],
+                )],
+            },
+            move |app, path| {
+                let path = path.to_string_lossy().into_owned();
+                app.status = match stencilcraft_doc::save_to(&doc, &path) {
+                    Ok(()) => format!("saved the selection to {path}"),
+                    Err(e) => e.to_string(),
+                };
+            },
+        );
     }
 }
 

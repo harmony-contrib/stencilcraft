@@ -47,7 +47,11 @@ pub fn connection_supported(machine: &Capabilities, mode: MakeConnection) -> boo
             MakeConnection::Usb => {
                 cfg!(all(
                     feature = "usb",
-                    not(any(target_arch = "wasm32", target_os = "freebsd"))
+                    not(any(
+                        target_arch = "wasm32",
+                        target_os = "freebsd",
+                        target_env = "ohos"
+                    ))
                 )) && machine.usb_ids().is_some()
             }
             MakeConnection::BluetoothLe => {
@@ -56,8 +60,11 @@ pub fn connection_supported(machine: &Capabilities, mode: MakeConnection) -> boo
                     && machine.bluetooth == Some(true)
             }
             MakeConnection::BluetoothClassic => {
-                cfg!(all(feature = "bluetooth", target_os = "linux"))
-                    && machine.firmware.is_some()
+                cfg!(all(
+                    feature = "bluetooth",
+                    target_os = "linux",
+                    not(target_env = "ohos")
+                )) && machine.firmware.is_some()
                     && machine.bluetooth == Some(true)
             }
         }
@@ -248,23 +255,29 @@ impl StencilApp {
     #[cfg(not(target_arch = "wasm32"))]
     fn export_make_vector(&mut self, extension: &str) {
         let label = extension.to_ascii_uppercase();
-        if let Some(path) = rfd::FileDialog::new()
-            .add_filter(&label, &[extension])
-            .set_file_name(format!("export.{extension}"))
-            .save_file()
-        {
-            let filtered = make_export_document(&self.engine.doc);
-            match stencilcraft_import::write_document(&filtered, extension, 300.0) {
-                Ok(bytes) => {
-                    if let Err(e) = std::fs::write(&path, bytes) {
-                        self.status = format!("export failed: {e}");
-                    } else {
-                        self.status = format!("exported {label} to {}", path.display());
+        let ext = extension.to_owned();
+        self.start_file_dialog(
+            crate::services::FileDialogRequest::SaveFile {
+                suggested_name: format!("export.{extension}"),
+                filters: vec![crate::services::FileFilter::new(
+                    label.clone(),
+                    &[extension],
+                )],
+            },
+            move |app, path| {
+                let filtered = make_export_document(&app.engine.doc);
+                match stencilcraft_import::write_document(&filtered, &ext, 300.0) {
+                    Ok(bytes) => {
+                        if let Err(e) = std::fs::write(&path, bytes) {
+                            app.status = format!("export failed: {e}");
+                        } else {
+                            app.status = format!("exported {label} to {}", path.display());
+                        }
                     }
+                    Err(e) => app.status = format!("{label} export error: {e}"),
                 }
-                Err(e) => self.status = format!("{label} export error: {e}"),
-            }
-        }
+            },
+        );
     }
 
     pub(crate) fn preparation_surface_ui(&mut self, ui: &mut egui::Ui) {
@@ -571,7 +584,7 @@ mod tests {
         assert_eq!(next.new_doc.choice.model, selected);
     }
 
-    #[cfg(all(feature = "bluetooth", target_os = "linux"))]
+    #[cfg(all(feature = "bluetooth", target_os = "linux", not(target_env = "ohos")))]
     #[test]
     fn make_identifies_even_a_single_classic_device_and_clears_it_on_switch() {
         use egui::accesskit::Role;

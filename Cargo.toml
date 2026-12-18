@@ -20,7 +20,7 @@ log = "0.4"
 tiny-skia = { version = "0.12", default-features = false, features = ["std"] }
 # ui
 egui = "0.37"
-eframe = { version = "0.37", features = ["persistence"] }
+eframe = { version = "0.37", default-features = false, features = ["persistence"] }
 rfd = "0.18"
 # Prefer one merged craft-libs revision; the G-code and nesting pins are separate.
 craft-ui = { git = "https://github.com/storytold/craft-libs", rev = "351401b89f3a58c33535abc50f73f15c8c8181d6" }
@@ -131,21 +131,21 @@ hayro-jbig2 = { git = "https://github.com/storytold/craft-libs", rev = "351401b8
 hayro-cmap = { git = "https://github.com/storytold/craft-libs", rev = "351401b89f3a58c33535abc50f73f15c8c8181d6" }
 hayro-postscript = { git = "https://github.com/storytold/craft-libs", rev = "351401b89f3a58c33535abc50f73f15c8c8181d6" }
 krilla = { git = "https://github.com/storytold/craft-libs", rev = "351401b89f3a58c33535abc50f73f15c8c8181d6" }
-ecolor = { git = "https://github.com/storytold/egui.git", rev = "14c39fed181756be6f357c284354e0ab55b64443" }
-emath = { git = "https://github.com/storytold/egui.git", rev = "14c39fed181756be6f357c284354e0ab55b64443" }
-epaint = { git = "https://github.com/storytold/egui.git", rev = "14c39fed181756be6f357c284354e0ab55b64443" }
-epaint_default_fonts = { git = "https://github.com/storytold/egui.git", rev = "14c39fed181756be6f357c284354e0ab55b64443" }
-egui = { git = "https://github.com/storytold/egui.git", rev = "14c39fed181756be6f357c284354e0ab55b64443" }
-egui-winit = { git = "https://github.com/storytold/egui.git", rev = "14c39fed181756be6f357c284354e0ab55b64443" }
-egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "14c39fed181756be6f357c284354e0ab55b64443" }
-egui_glow = { git = "https://github.com/storytold/egui.git", rev = "14c39fed181756be6f357c284354e0ab55b64443" }
-egui_extras = { git = "https://github.com/storytold/egui.git", rev = "14c39fed181756be6f357c284354e0ab55b64443" }
-egui_kittest = { git = "https://github.com/storytold/egui.git", rev = "14c39fed181756be6f357c284354e0ab55b64443" }
-egui_system_font_provider = { git = "https://github.com/storytold/egui.git", rev = "14c39fed181756be6f357c284354e0ab55b64443" }
-eframe = { git = "https://github.com/storytold/egui.git", rev = "14c39fed181756be6f357c284354e0ab55b64443" }
-egui_demo_lib = { git = "https://github.com/storytold/egui.git", rev = "14c39fed181756be6f357c284354e0ab55b64443" }
-egui_inspection = { git = "https://github.com/storytold/egui.git", rev = "14c39fed181756be6f357c284354e0ab55b64443" }
-winit = { git = "https://github.com/storytold/winit", rev = "a517b3846ee8457d84ee4975110bfda6797c44dc" }
+ecolor = { git = "https://github.com/richerfu/egui.git", rev = "6c05e50f454aa91b93a1eccc3979031fda38815e" }
+emath = { git = "https://github.com/richerfu/egui.git", rev = "6c05e50f454aa91b93a1eccc3979031fda38815e" }
+epaint = { git = "https://github.com/richerfu/egui.git", rev = "6c05e50f454aa91b93a1eccc3979031fda38815e" }
+epaint_default_fonts = { git = "https://github.com/richerfu/egui.git", rev = "6c05e50f454aa91b93a1eccc3979031fda38815e" }
+egui = { git = "https://github.com/richerfu/egui.git", rev = "6c05e50f454aa91b93a1eccc3979031fda38815e" }
+egui-winit = { git = "https://github.com/richerfu/egui.git", rev = "6c05e50f454aa91b93a1eccc3979031fda38815e" }
+egui-wgpu = { git = "https://github.com/richerfu/egui.git", rev = "6c05e50f454aa91b93a1eccc3979031fda38815e" }
+egui_glow = { git = "https://github.com/richerfu/egui.git", rev = "6c05e50f454aa91b93a1eccc3979031fda38815e" }
+egui_extras = { git = "https://github.com/richerfu/egui.git", rev = "6c05e50f454aa91b93a1eccc3979031fda38815e" }
+egui_kittest = { git = "https://github.com/richerfu/egui.git", rev = "6c05e50f454aa91b93a1eccc3979031fda38815e" }
+egui_system_font_provider = { git = "https://github.com/richerfu/egui.git", rev = "6c05e50f454aa91b93a1eccc3979031fda38815e" }
+eframe = { git = "https://github.com/richerfu/egui.git", rev = "6c05e50f454aa91b93a1eccc3979031fda38815e" }
+egui_demo_lib = { git = "https://github.com/richerfu/egui.git", rev = "6c05e50f454aa91b93a1eccc3979031fda38815e" }
+egui_inspection = { git = "https://github.com/richerfu/egui.git", rev = "6c05e50f454aa91b93a1eccc3979031fda38815e" }
+winit = { git = "https://github.com/richerfu/winit.git", rev = "2faf8cbbad9b4f3e322923e7c153b8578279e4d0" }
 
 [workspace.metadata.cl]
 selection = ["stencilcraft", "stencilcraft-ui-egui"]

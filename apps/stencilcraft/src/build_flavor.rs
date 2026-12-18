@@ -9,8 +9,10 @@ pub use craft_nightly::BuildFlavor;
 pub const APP_ID: &str = "ai.storyteller.stencilcraft";
 #[allow(dead_code)]
 pub const NIGHTLY_APP_ID: &str = "ai.storyteller.stencilcraft.nightly-v1";
+#[allow(dead_code)]
 pub const NIGHTLY_PACKAGE_ID: &str = "ai.storyteller.stencilcraft.nightly";
 
+#[allow(dead_code)]
 pub const COMPILED: BuildFlavor = if cfg!(stencilcraft_nightly_v1) {
     BuildFlavor::NightlyV1
 } else {
@@ -22,6 +24,7 @@ pub const COMPILED: BuildFlavor = if cfg!(stencilcraft_nightly_v1) {
 pub const VERSION: &str = env!("STENCILCRAFT_BUILT_VERSION");
 
 /// The plain `stencilcraft --version` line for stable builds.
+#[allow(dead_code)]
 pub const STABLE_VERSION_LINE: &str = concat!("StencilCraft ", env!("CARGO_PKG_VERSION"));
 
 #[allow(dead_code)]
@@ -30,12 +33,14 @@ pub fn needs_native_error(flavor: BuildFlavor, desktop_session: bool) -> bool {
 }
 
 /// The packaging/version probe must work even when no profile location can be resolved.
+#[allow(dead_code)]
 pub fn version_query(args: &[OsString]) -> bool {
     matches!(args, [arg] if arg == "--version" || arg == "-V")
 }
 
 /// The line `--version` prints: `StencilCraft <version> (nightly-v1)` for nightly, stable's own
 /// form otherwise.
+#[allow(dead_code)]
 pub fn version_line(flavor: BuildFlavor, stable: &str, version: &str) -> String {
     match flavor {
         BuildFlavor::Stable => stable.to_owned(),

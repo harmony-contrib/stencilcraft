@@ -33,13 +33,15 @@ const POINTS_PER_MM: f64 = 72.0 / 25.4;
 pub const DEFAULT_TEXT_SIZE_PT: f64 = 72.0;
 
 /// Outline fonts tried, in order, for new text (Silhouette uses Arial).
-const PREFERRED_FAMILIES: [&str; 6] = [
+const PREFERRED_FAMILIES: [&str; 8] = [
     "Arial",
     "Liberation Sans",
     "Helvetica",
     "DejaVu Sans",
     "Noto Sans",
     "Segoe UI",
+    "HarmonyOS Sans SC",
+    "HarmonyOS Sans",
 ];
 
 /// The engine's letter spacing (percent of the em) for a Silhouette Character Spacing.
@@ -174,6 +176,21 @@ fn rect_path(x0: f64, y0: f64, x1: f64, y1: f64) -> BezPath {
 impl StencilApp {
     /// Load the font list once, and choose a family for new text if none is set.
     pub fn ensure_fonts(&mut self) {
+        #[cfg(target_env = "ohos")]
+        {
+            static OHOS_FONTS_LOADED: std::sync::Once = std::sync::Once::new();
+            OHOS_FONTS_LOADED.call_once(|| {
+                for path in [
+                    "/system/fonts/HarmonyOS_Sans_SC.ttf",
+                    "/system/fonts/HarmonyOS_Sans_TC.ttf",
+                    "/system/fonts/HarmonyOS_Sans.ttf",
+                ] {
+                    if std::path::Path::new(path).is_file() {
+                        let _ = stencilcraft_engine::text::load_font(path);
+                    }
+                }
+            });
+        }
         if self.text_fonts.is_empty()
             && let Ok(Effect::Fonts { families }) = self.engine.run(Command::TextFonts {
                 query: String::new(),
@@ -491,7 +508,14 @@ impl StencilApp {
             }
             match event {
                 egui::Event::Text(s) => self.text_insert(&typed(&s)),
-                egui::Event::Paste(s) => self.text_insert(&pasted(&s)),
+                egui::Event::Paste(s) => {
+                    let text = if s.is_empty() {
+                        self.host_clipboard_get_text().unwrap_or_default()
+                    } else {
+                        s
+                    };
+                    self.text_insert(&pasted(&text));
+                }
                 egui::Event::Key {
                     key,
                     pressed: true,
@@ -903,20 +927,26 @@ impl StencilApp {
             self.apply_text_style(edit);
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if pick_font
-            && let Some(path) = rfd::FileDialog::new()
-                .add_filter("Fonts", &["ttf", "otf", "ttc"])
-                .pick_file()
-        {
-            let before = self.text_family.clone();
-            self.load_font_file(&path.to_string_lossy());
-            if self.text_family != before {
-                // Like choosing the family in the list: the selected text takes it too.
-                self.apply_text_style(TextEdit {
-                    font: Some(self.text_font()),
-                    ..TextEdit::default()
-                });
-            }
+        if pick_font {
+            self.start_file_dialog(
+                crate::services::FileDialogRequest::OpenFile {
+                    filters: vec![crate::services::FileFilter::new(
+                        "Fonts",
+                        &["ttf", "otf", "ttc"],
+                    )],
+                },
+                |app, path| {
+                    let before = app.text_family.clone();
+                    app.load_font_file(&path.to_string_lossy());
+                    if app.text_family != before {
+                        // Like choosing the family in the list: the selected text takes it too.
+                        app.apply_text_style(TextEdit {
+                            font: Some(app.text_font()),
+                            ..TextEdit::default()
+                        });
+                    }
+                },
+            );
         }
     }
 

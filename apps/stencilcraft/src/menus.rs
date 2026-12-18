@@ -187,7 +187,17 @@ impl<T> MenuItem<T> {
 }
 
 /// Shows the menu bar of `menus` (one title per top-level item) and returns the command picked this pass.
+#[allow(dead_code)]
 pub fn show_bar<T: Copy>(ui: &mut egui::Ui, menus: &[MenuItem<T>]) -> Option<T> {
+    show_bar_named(ui, "StencilCraft", menus)
+}
+
+/// Shows the menu bar of `menus` with an explicit application/bar name.
+pub fn show_bar_named<T: Copy>(
+    ui: &mut egui::Ui,
+    app_name: &str,
+    menus: &[MenuItem<T>],
+) -> Option<T> {
     let chosen = Cell::new(None);
     let titles = menus
         .iter()
@@ -200,7 +210,7 @@ pub fn show_bar<T: Copy>(ui: &mut egui::Ui, menus: &[MenuItem<T>]) -> Option<T> 
             })
         })
         .collect();
-    let _ = MenuBar::new("StencilCraft", titles).show(ui);
+    let _ = MenuBar::new(app_name.to_owned(), titles).show(ui);
     chosen.get()
 }
 
@@ -290,7 +300,7 @@ pub fn build(app: &StencilApp) -> Vec<MenuItem<A>> {
         MenuItem::submenu("Machine", machine(app)),
         MenuItem::submenu("View", view(app)),
         MenuItem::submenu("Window", panels(app)),
-        MenuItem::submenu("Help", help()),
+        MenuItem::submenu("Help", help(app)),
     ]
 }
 
@@ -1555,7 +1565,14 @@ fn machine(app: &StencilApp) -> Vec<MenuEntry<A>> {
     ]
 }
 
-fn help() -> Vec<MenuEntry<A>> {
+fn help(app: &StencilApp) -> Vec<MenuEntry<A>> {
+    let about_item = if app.services.branding.is_some() {
+        let translated = crate::i18n::t("About StencilCraft");
+        let label = app.brand_text(&translated);
+        item(label.as_ref(), A::HelpAbout).literal().into()
+    } else {
+        item("About StencilCraft", A::HelpAbout).into()
+    };
     vec![
         item("Documentation", A::HelpManual)
             .shortcut(kbd(NONE, Key::F1))
@@ -1564,7 +1581,7 @@ fn help() -> Vec<MenuEntry<A>> {
         item("Tutorials", A::HelpManual).into(),
         item("Design File Compatibility", A::HelpFileCompatibility).into(),
         SEP,
-        item("About StencilCraft", A::HelpAbout).into(),
+        about_item,
     ]
 }
 

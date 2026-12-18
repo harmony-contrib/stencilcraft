@@ -2,8 +2,10 @@
 //! in-window bar. AppKit key equivalents return through the framework's window input filter.
 
 use craft_keymap::{Chord, CommandRef, Key, Mods, Platform};
+#[cfg(any(test, all(not(target_arch = "wasm32"), not(target_env = "ohos"))))]
+use craft_menu::mac;
 use craft_menu::{
-    Gate, Item, ItemRole, Layout, LayoutOptions, Menu, MenuBar, MenuRole, NativeMenu, Node, mac,
+    Gate, Item, ItemRole, Layout, LayoutOptions, Menu, MenuBar, MenuRole, NativeMenu, Node,
     mac_layout,
 };
 use eframe::egui;
@@ -18,16 +20,18 @@ pub struct State {
 }
 
 impl State {
+    #[cfg(any(test, all(not(target_arch = "wasm32"), not(target_env = "ohos"))))]
     pub fn install(app: &StencilApp, ctx: &egui::Context) -> Option<Self> {
         let (bar, _) = model(app, text_active(app, ctx));
+        let app_name = app.display_name();
         #[cfg(target_os = "macos")]
         let mut menu = mac::install_with(
             ctx,
-            &layout(&bar).bar,
+            &layout(&bar, app_name).bar,
             mac::MacOptions::default().window_list(false),
         )?;
         #[cfg(not(target_os = "macos"))]
-        let mut menu = mac::install(ctx, &layout(&bar).bar)?;
+        let mut menu = mac::install(ctx, &layout(&bar, app_name).bar)?;
         menu.set_gate(gate(app, ctx));
         Some(Self {
             menu,
@@ -69,7 +73,8 @@ impl State {
     pub fn sync(&mut self, app: &StencilApp, ctx: &egui::Context) {
         self.menu.set_gate(gate(app, ctx));
         let (bar, _) = model(app, text_active(app, ctx));
-        let _ = self.menu.sync_with(&bar, || layout(&bar));
+        let app_name = app.display_name();
+        let _ = self.menu.sync_with(&bar, || layout(&bar, app_name));
     }
 }
 
@@ -89,13 +94,8 @@ fn gate(app: &StencilApp, ctx: &egui::Context) -> Gate {
         .text_editing(text_active(app, ctx))
 }
 
-fn layout(bar: &MenuBar) -> Layout {
-    let name = if crate::launch_profile::current().is_nightly() {
-        "StencilCraft Nightly"
-    } else {
-        "StencilCraft"
-    };
-    mac_layout(bar, &LayoutOptions::new(name))
+fn layout(bar: &MenuBar, app_name: &str) -> Layout {
+    mac_layout(bar, &LayoutOptions::new(app_name))
 }
 
 // Edit commands invoked via a native click must stay with the focused editor, just as key
@@ -243,7 +243,7 @@ mod tests {
     fn native_layout_has_application_and_window_menus_and_keeps_edit_actions() {
         let app = StencilApp::new(None);
         let (bar, actions) = model(&app, false);
-        let laid = layout(&bar).bar;
+        let laid = layout(&bar, app.display_name()).bar;
         for role in [
             MenuRole::App,
             MenuRole::File,

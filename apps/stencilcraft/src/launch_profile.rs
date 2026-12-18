@@ -2,8 +2,10 @@
 //! saved state. Stable launches retain their original arguments and directory policy. Direct
 //! nightly launches self-isolate into `craft_nightly::canonical_profile_root("stencilcraft")`.
 
+#[cfg(any(test, all(not(target_arch = "wasm32"), not(target_env = "ohos"))))]
 use std::ffi::OsString;
 
+#[allow(unused_imports)]
 pub use craft_nightly::{BuildFlavor, Launch, Profile, ProfileError, StartupOptions};
 
 /// Returns the active process-wide launch profile (defaulting to [`Profile::Stable`] before
@@ -15,6 +17,7 @@ pub fn current() -> &'static Profile {
 /// Parses startup arguments for `flavor`, validates and prepares the isolated profile root when
 /// running as [`BuildFlavor::NightlyV1`], and installs the resolved [`Profile`] process-wide.
 /// Version queries return without touching the filesystem or installing a profile.
+#[cfg(any(test, all(not(target_arch = "wasm32"), not(target_env = "ohos"))))]
 pub fn prepare_launch(
     flavor: BuildFlavor,
     args: impl IntoIterator<Item = OsString>,

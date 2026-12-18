@@ -464,19 +464,21 @@ impl StencilApp {
     /// Write the profile library to a JSON file the user picks (OP-03).
     #[cfg(not(target_arch = "wasm32"))]
     fn export_profiles(&mut self) {
-        let Some(path) = rfd::FileDialog::new()
-            .set_file_name("profiles.json")
-            .save_file()
-        else {
-            return;
-        };
-        let written = serde_json::to_string_pretty(&self.prefs.profiles)
-            .ok()
-            .and_then(|json| std::fs::write(&path, json).ok());
-        self.status = match written {
-            Some(()) => format!("exported profiles to {}", path.display()),
-            None => "could not export profiles".to_string(),
-        };
+        self.start_file_dialog(
+            crate::services::FileDialogRequest::SaveFile {
+                suggested_name: "profiles.json".to_string(),
+                filters: vec![crate::services::FileFilter::new("Profiles", &["json"])],
+            },
+            |app, path| {
+                let written = serde_json::to_string_pretty(&app.prefs.profiles)
+                    .ok()
+                    .and_then(|json| std::fs::write(&path, json).ok());
+                app.status = match written {
+                    Some(()) => format!("exported profiles to {}", path.display()),
+                    None => "could not export profiles".to_string(),
+                };
+            },
+        );
     }
 
     /// Adds the library-size warning to the status line when the library is
@@ -492,51 +494,52 @@ impl StencilApp {
     /// Merge profiles from a JSON file, skipping kinds+settings already present.
     #[cfg(not(target_arch = "wasm32"))]
     fn import_profiles(&mut self) {
-        let Some(path) = rfd::FileDialog::new()
-            .add_filter("Profiles", &["json"])
-            .pick_file()
-        else {
-            return;
-        };
-        let parsed = std::fs::read_to_string(&path)
-            .ok()
-            .and_then(|text| serde_json::from_str::<Vec<operations::Profile>>(&text).ok());
-        match parsed {
-            Some(profiles) => {
-                let limit = self.prefs.profile_limit;
-                let outcome = import_profile_list(
-                    profiles,
-                    &mut self.prefs.definitions,
-                    &mut self.prefs.profiles,
-                    limit,
-                );
-                self.save_prefs();
-                let mut status = if outcome.refused {
-                    crate::i18n::fill(
-                        "not imported: more than {limit} profiles in the file",
-                        &[("limit", &limit.to_string())],
-                    )
-                } else {
-                    format!("imported {} profile(s)", outcome.added)
-                };
-                if outcome.skipped > 0 {
-                    status.push_str(&format!("; {} skipped", outcome.skipped));
+        self.start_file_dialog(
+            crate::services::FileDialogRequest::OpenFile {
+                filters: vec![crate::services::FileFilter::new("Profiles", &["json"])],
+            },
+            |app, path| {
+                let parsed = std::fs::read_to_string(&path)
+                    .ok()
+                    .and_then(|text| serde_json::from_str::<Vec<operations::Profile>>(&text).ok());
+                match parsed {
+                    Some(profiles) => {
+                        let limit = app.prefs.profile_limit;
+                        let outcome = import_profile_list(
+                            profiles,
+                            &mut app.prefs.definitions,
+                            &mut app.prefs.profiles,
+                            limit,
+                        );
+                        app.save_prefs();
+                        let mut status = if outcome.refused {
+                            crate::i18n::fill(
+                                "not imported: more than {limit} profiles in the file",
+                                &[("limit", &limit.to_string())],
+                            )
+                        } else {
+                            format!("imported {} profile(s)", outcome.added)
+                        };
+                        if outcome.skipped > 0 {
+                            status.push_str(&format!("; {} skipped", outcome.skipped));
+                        }
+                        if outcome.over_limit > 0 {
+                            status.push_str("; ");
+                            status.push_str(&crate::i18n::fill(
+                                "{count} not imported (the library is at its limit of {limit})",
+                                &[
+                                    ("count", &outcome.over_limit.to_string()),
+                                    ("limit", &limit.to_string()),
+                                ],
+                            ));
+                        }
+                        app.status = status;
+                        app.push_limit_warning();
+                    }
+                    None => app.status = "could not import profiles".to_string(),
                 }
-                if outcome.over_limit > 0 {
-                    status.push_str("; ");
-                    status.push_str(&crate::i18n::fill(
-                        "{count} not imported (the library is at its limit of {limit})",
-                        &[
-                            ("count", &outcome.over_limit.to_string()),
-                            ("limit", &limit.to_string()),
-                        ],
-                    ));
-                }
-                self.status = status;
-                self.push_limit_warning();
-            }
-            None => self.status = "could not import profiles".to_string(),
-        }
+            },
+        );
     }
 
     #[cfg(target_arch = "wasm32")]

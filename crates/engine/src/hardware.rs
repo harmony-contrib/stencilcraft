@@ -113,9 +113,9 @@ fn execute(
         return bluetooth_devices();
     }
     if matches!(command, HardwareCommand::BluetoothClassicDevices) {
-        #[cfg(all(feature = "bluetooth", target_os = "linux"))]
+        #[cfg(all(feature = "bluetooth", target_os = "linux", not(target_env = "ohos")))]
         return Ok(bluetooth_list(machine::list_classic_devices()?));
-        #[cfg(not(all(feature = "bluetooth", target_os = "linux")))]
+        #[cfg(not(all(feature = "bluetooth", target_os = "linux", not(target_env = "ohos"))))]
         return Err(machine::MachineError::Config(
             "Bluetooth Classic requires a Linux build with Bluetooth enabled".into(),
         ));
@@ -280,7 +280,7 @@ pub fn bluetooth_le_available() -> bool {
     cfg!(all(
         feature = "bluetooth",
         any(
-            target_os = "linux",
+            all(target_os = "linux", not(target_env = "ohos")),
             target_os = "macos",
             target_os = "windows"
         )
@@ -310,7 +310,7 @@ fn windows_ble_preview(
 
 #[cfg(all(
     feature = "usb",
-    not(any(target_arch = "wasm32", target_os = "freebsd"))
+    not(any(target_arch = "wasm32", target_os = "freebsd", target_env = "ohos"))
 ))]
 fn devices() -> Result<serde_json::Value, machine::MachineError> {
     Ok(serde_json::Value::Array(machine::list_usb_devices()?.into_iter().map(|d| {
@@ -320,7 +320,7 @@ fn devices() -> Result<serde_json::Value, machine::MachineError> {
 }
 #[cfg(not(all(
     feature = "usb",
-    not(any(target_arch = "wasm32", target_os = "freebsd"))
+    not(any(target_arch = "wasm32", target_os = "freebsd", target_env = "ohos"))
 )))]
 fn devices() -> Result<serde_json::Value, machine::MachineError> {
     Err(machine::MachineError::Config(
@@ -403,7 +403,7 @@ pub fn status_label(status: &machine::DeviceStatus) -> String {
 
 #[cfg(all(
     feature = "usb",
-    not(any(target_arch = "wasm32", target_os = "freebsd"))
+    not(any(target_arch = "wasm32", target_os = "freebsd", target_env = "ohos"))
 ))]
 fn usb_status(location: &str) -> Result<serde_json::Value, machine::MachineError> {
     let mut transport = machine::UsbTransport::open(Some(location))?;
@@ -415,7 +415,7 @@ fn usb_status(location: &str) -> Result<serde_json::Value, machine::MachineError
 }
 #[cfg(not(all(
     feature = "usb",
-    not(any(target_arch = "wasm32", target_os = "freebsd"))
+    not(any(target_arch = "wasm32", target_os = "freebsd", target_env = "ohos"))
 )))]
 fn usb_status(_: &str) -> Result<serde_json::Value, machine::MachineError> {
     devices()
@@ -423,7 +423,7 @@ fn usb_status(_: &str) -> Result<serde_json::Value, machine::MachineError> {
 
 #[cfg(all(
     feature = "usb",
-    not(any(target_arch = "wasm32", target_os = "freebsd"))
+    not(any(target_arch = "wasm32", target_os = "freebsd", target_env = "ohos"))
 ))]
 fn send_usb(
     caps: &machine::Capabilities,
@@ -452,7 +452,7 @@ fn send_usb(
 }
 #[cfg(not(all(
     feature = "usb",
-    not(any(target_arch = "wasm32", target_os = "freebsd"))
+    not(any(target_arch = "wasm32", target_os = "freebsd", target_env = "ohos"))
 )))]
 fn send_usb(
     _: &machine::Capabilities,
@@ -465,7 +465,11 @@ fn send_usb(
 
 #[cfg(all(
     feature = "bluetooth",
-    any(target_os = "linux", target_os = "macos", target_os = "windows")
+    any(
+        all(target_os = "linux", not(target_env = "ohos")),
+        target_os = "macos",
+        target_os = "windows"
+    )
 ))]
 fn bluetooth_devices() -> Result<serde_json::Value, machine::MachineError> {
     check_ble_preview()?;
@@ -474,14 +478,22 @@ fn bluetooth_devices() -> Result<serde_json::Value, machine::MachineError> {
 
 #[cfg(all(
     feature = "bluetooth",
-    any(target_os = "linux", target_os = "macos", target_os = "windows")
+    any(
+        all(target_os = "linux", not(target_env = "ohos")),
+        target_os = "macos",
+        target_os = "windows"
+    )
 ))]
 fn bluetooth_list(devices: Vec<(String, String, String)>) -> serde_json::Value {
     serde_json::json!({"bluetooth_devices": devices.into_iter().map(|(address, model, name)| serde_json::json!({"location":address,"model":model,"name":name})).collect::<Vec<_>>()})
 }
 #[cfg(not(all(
     feature = "bluetooth",
-    any(target_os = "linux", target_os = "macos", target_os = "windows")
+    any(
+        all(target_os = "linux", not(target_env = "ohos")),
+        target_os = "macos",
+        target_os = "windows"
+    )
 )))]
 fn bluetooth_devices() -> Result<serde_json::Value, machine::MachineError> {
     Err(machine::MachineError::Config(
@@ -491,7 +503,11 @@ fn bluetooth_devices() -> Result<serde_json::Value, machine::MachineError> {
 
 #[cfg(all(
     feature = "bluetooth",
-    any(target_os = "linux", target_os = "macos", target_os = "windows")
+    any(
+        all(target_os = "linux", not(target_env = "ohos")),
+        target_os = "macos",
+        target_os = "windows"
+    )
 ))]
 fn send_bluetooth(
     caps: &machine::Capabilities,
@@ -542,12 +558,20 @@ fn send_bluetooth(
 /// waited for however long the job takes.
 #[cfg(all(
     feature = "bluetooth",
-    any(target_os = "linux", target_os = "macos", target_os = "windows")
+    any(
+        all(target_os = "linux", not(target_env = "ohos")),
+        target_os = "macos",
+        target_os = "windows"
+    )
 ))]
 const JOB_POLL: std::time::Duration = std::time::Duration::from_millis(500);
 #[cfg(all(
     feature = "bluetooth",
-    any(target_os = "linux", target_os = "macos", target_os = "windows")
+    any(
+        all(target_os = "linux", not(target_env = "ohos")),
+        target_os = "macos",
+        target_os = "windows"
+    )
 ))]
 const UNSETTLED_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
 /// Consecutive answers that settle it: the job is over, not at a pause between moves.
@@ -555,7 +579,11 @@ const UNSETTLED_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
     test,
     all(
         feature = "bluetooth",
-        any(target_os = "linux", target_os = "macos", target_os = "windows")
+        any(
+            all(target_os = "linux", not(target_env = "ohos")),
+            target_os = "macos",
+            target_os = "windows"
+        )
     )
 ))]
 const SETTLED_POLLS: u32 = 3;
@@ -565,7 +593,11 @@ const SETTLED_POLLS: u32 = 3;
     test,
     all(
         feature = "bluetooth",
-        any(target_os = "linux", target_os = "macos", target_os = "windows")
+        any(
+            all(target_os = "linux", not(target_env = "ohos")),
+            target_os = "macos",
+            target_os = "windows"
+        )
     )
 ))]
 const UNSEEN_BUSY_POLLS: u32 = 10;
@@ -579,7 +611,11 @@ const UNSEEN_BUSY_POLLS: u32 = 10;
     test,
     all(
         feature = "bluetooth",
-        any(target_os = "linux", target_os = "macos", target_os = "windows")
+        any(
+            all(target_os = "linux", not(target_env = "ohos")),
+            target_os = "macos",
+            target_os = "windows"
+        )
     )
 ))]
 fn wait_until_idle(
@@ -632,7 +668,7 @@ fn wait_until_idle(
     }
     false
 }
-#[cfg(all(feature = "bluetooth", target_os = "linux"))]
+#[cfg(all(feature = "bluetooth", target_os = "linux", not(target_env = "ohos")))]
 fn classic_transport(
     target: &BluetoothTarget,
 ) -> Result<Box<dyn machine::Transport>, machine::MachineError> {
@@ -651,7 +687,11 @@ fn classic_transport(
 }
 #[cfg(not(all(
     feature = "bluetooth",
-    any(target_os = "linux", target_os = "macos", target_os = "windows")
+    any(
+        all(target_os = "linux", not(target_env = "ohos")),
+        target_os = "macos",
+        target_os = "windows"
+    )
 )))]
 fn send_bluetooth(
     _: &machine::Capabilities,

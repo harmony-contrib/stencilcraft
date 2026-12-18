@@ -2,29 +2,37 @@
 //! (docs/craft-framework.md section 2.2 of craft-libs), and the reads of the keys the runtime
 //! routes to the window instead of to egui.
 
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
 use eframe::egui;
 
-#[cfg(any(test, target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), not(target_env = "ohos")))]
+use craft_host::target::Backend;
 use craft_host::target::Caps;
-use craft_host::target::{Backend, ShellInfo};
+use craft_host::target::ShellInfo;
 use craft_host::{AppInfo, Host};
 use craft_i18n::Lang;
 use craft_keymap::{Chord, Key, Mods};
+#[cfg(target_env = "ohos")]
+use craft_ui::fonts::{FontCandidates, SystemCandidates};
 use craft_ui::fonts::{I18nScripts, UiFonts};
 use craft_ui::runtime::InstallSpec;
 use craft_ui::runtime::commands::{
     AppCatalog, Binding, CommandDef, CommandInput, CommandKind, Dispatch, FirePhase, Scope,
 };
-use craft_ui::runtime::env::{Direction, SystemReader};
+use craft_ui::runtime::env::Direction;
+#[cfg(all(not(target_arch = "wasm32"), not(target_env = "ohos")))]
+use craft_ui::runtime::env::SystemReader;
 use craft_ui::runtime::focus::{EditSet, KeyUse};
 use craft_ui::runtime::frame::FrameInput;
 use craft_ui::runtime::keys::{Intent, with_window_intents};
 use craft_ui::shell::embed::{self, CloseDecision};
-#[cfg(any(test, target_arch = "wasm32"))]
 use craft_window::system::NoWindows;
-use craft_window::system::{SystemWindows, WindowSystem};
+#[cfg(all(not(target_arch = "wasm32"), not(target_env = "ohos")))]
+use craft_window::system::SystemWindows;
+use craft_window::system::WindowSystem;
+
+use crate::branding::Branding;
 
 /// The settings folder name and display name the framework's dialogs and the window host use.
 const APP: AppInfo = AppInfo {
@@ -33,22 +41,44 @@ const APP: AppInfo = AppInfo {
     version: env!("CARGO_PKG_VERSION"),
 };
 
-/// Base host configured with shared `I18n`, specialized per active `Lang` without bumping
-/// `Host::generation()` between frames when the language is unchanged.
-fn host_for(lang: Lang) -> Arc<Host> {
-    static BASE: OnceLock<Host> = OnceLock::new();
-    static CACHED: Mutex<Option<(Lang, Arc<Host>)>> = Mutex::new(None);
-    let base = BASE.get_or_init(|| Host::builder(APP).i18n(crate::i18n::shared()).build());
+struct CachedHost {
+    lang: Lang,
+    brand: Option<&'static str>,
+    host: Arc<Host>,
+}
+
+/// Base host configured with shared `I18n`, specialized per active `Lang` and optional host
+/// branding without bumping `Host::generation()` between frames when unchanged.
+fn host_for(lang: Lang, branding: Option<Branding>) -> Arc<Host> {
+    static CACHED: Mutex<Option<CachedHost>> = Mutex::new(None);
+    let brand_name = branding.map(|b| b.name);
     let mut guard = CACHED
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some((cached_lang, cached_host)) = guard.as_ref()
-        && *cached_lang == lang
+    if let Some(cached) = guard.as_ref()
+        && cached.lang == lang
+        && cached.brand == brand_name
     {
-        return Arc::clone(cached_host);
+        return Arc::clone(&cached.host);
     }
-    let next = Arc::new(base.with_lang(lang));
-    *guard = Some((lang, Arc::clone(&next)));
+    let info = AppInfo {
+        id: APP.id,
+        name: brand_name.unwrap_or(APP.name),
+        version: APP.version,
+    };
+    let mut builder = Host::builder(info).i18n(crate::i18n::shared());
+    if let Some(icon_png) = branding
+        .map(|b| b.icon_png)
+        .or(crate::branding::UPSTREAM_ICON_PNG)
+    {
+        builder = builder.icon_png(icon_png);
+    }
+    let next = Arc::new(builder.build().with_lang(lang));
+    *guard = Some(CachedHost {
+        lang,
+        brand: brand_name,
+        host: Arc::clone(&next),
+    });
     next
 }
 
@@ -100,13 +130,53 @@ pub(crate) fn tool_catalog(lang: Lang) -> Option<AppCatalog> {
     catalog
 }
 
+#[cfg(target_env = "ohos")]
+struct HarmonyFonts;
+
+#[cfg(target_env = "ohos")]
+impl FontCandidates for HarmonyFonts {
+    fn files(&self, script: &str, han: Option<craft_i18n::Han>) -> Vec<std::path::PathBuf> {
+        let sc = "/system/fonts/HarmonyOS_Sans_SC.ttf";
+        let tc = "/system/fonts/HarmonyOS_Sans_TC.ttf";
+        let mut files = Vec::new();
+        if matches!(script, "Hani" | "Hira" | "Kana" | "Bopo" | "Hang") {
+            let traditional = matches!(
+                han,
+                Some(craft_i18n::Han::Traditional | craft_i18n::Han::HongKong)
+            );
+            let ordered = if traditional { [tc, sc] } else { [sc, tc] };
+            files.extend(ordered.into_iter().map(std::path::PathBuf::from));
+        }
+        files.push(std::path::PathBuf::from("/system/fonts/HarmonyOS_Sans.ttf"));
+        if !matches!(script, "Hani" | "Hira" | "Kana" | "Bopo" | "Hang") {
+            files.push(std::path::PathBuf::from(sc));
+        }
+        for fallback in [
+            "/system/fonts/NotoSansCJK-Regular.ttc",
+            "/system/fonts/DroidSansFallback.ttf",
+        ] {
+            files.push(std::path::PathBuf::from(fallback));
+        }
+        files.retain(|path| path.is_file());
+        files
+    }
+
+    fn covers(&self, data: &[u8], c: char) -> Option<u32> {
+        SystemCandidates.covers(data, c)
+    }
+}
+
 fn ui_fonts_for(lang: Lang) -> UiFonts<'static> {
-    UiFonts::new(&I18nScripts).ui_language(crate::i18n::code(lang))
+    let fonts = UiFonts::new(&I18nScripts).ui_language(crate::i18n::code(lang));
+    #[cfg(target_env = "ohos")]
+    let fonts = fonts.on_demand(Arc::new(HarmonyFonts));
+    fonts
 }
 
 /// Installs the runtime on the native app's context, with the platform's windows and the
 /// window frame `frame` decided at start, then the interface fonts. Call once, from eframe's
 /// creator.
+#[cfg(all(not(target_arch = "wasm32"), not(target_env = "ohos")))]
 pub fn install(ctx: &egui::Context, frame: craft_window::policy::Decision) -> Result<(), String> {
     let repaint = ctx.clone();
     let system = SystemReader::start(move || repaint.request_repaint());
@@ -119,12 +189,12 @@ pub fn install(ctx: &egui::Context, frame: craft_window::policy::Decision) -> Re
     install_spec(ctx, spec)
 }
 
-/// Installs the runtime with no window system: for every test harness that runs the app's UI.
-#[cfg(any(test, target_arch = "wasm32"))]
+/// Installs the runtime with no desktop window system: for embedded hosts (OpenHarmony, web)
+/// and test harnesses. Keeps `Frame::Native` and renders menus in-window (no fake desktop
+/// captions or macOS screen menu bar).
 pub fn install_headless(ctx: &egui::Context) -> Result<(), String> {
     let mut shell = ShellInfo::default();
-    // The harness reads the accessibility tree of the window, which has no native menu bar:
-    // macOS would otherwise hand the menu to the screen's bar and draw none in the window.
+    // No native screen menu bar: menus draw cleanly inside the app bar.
     shell.caps.remove(Caps::NATIVE_MENU_BAR);
     install_spec(ctx, spec(shell, Arc::new(NoWindows)))
 }
@@ -153,6 +223,7 @@ pub fn install_fonts(ctx: &egui::Context, lang: Lang) {
 pub fn before_input(
     ctx: &egui::Context,
     theme: stencilcraft_ui_egui::ColorTheme,
+    branding: Option<Branding>,
 ) -> Option<crate::ActiveTool> {
     let lang = crate::i18n::current();
     let rtl = crate::i18n::is_rtl_lang(lang);
@@ -172,7 +243,7 @@ pub fn before_input(
             }
         });
         let mut input = FrameInput::new(stencilcraft_ui_egui::root_env(theme).direction(dir))
-            .host(host_for(lang));
+            .host(host_for(lang, branding));
         if let Some(catalog) = tool_catalog(lang) {
             input = input.commands(CommandInput::new().catalog(catalog));
         }
@@ -183,9 +254,9 @@ pub fn before_input(
 
 /// Each pass, first in `ui`: hands the runtime the native window.
 pub fn before_ui(ctx: &egui::Context, frame: &eframe::Frame) {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), not(target_env = "ohos")))]
     embed::before_ui(ctx, frame);
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", target_env = "ohos"))]
     let _ = (ctx, frame);
 }
 

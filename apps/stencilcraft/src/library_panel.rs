@@ -51,6 +51,11 @@ impl FileStores {
         let base = crate::profile::data_dir();
         #[cfg(target_arch = "wasm32")]
         let base: Option<std::path::PathBuf> = None;
+        Self::open_in(base)
+    }
+
+    /// Stores under an explicit base directory (for sandboxed hosts such as OpenHarmony).
+    pub fn open_in(base: Option<std::path::PathBuf>) -> Self {
         let recovery = base.as_ref().map(|d| Recovery::new(d.join("recovery")));
         let library = base.as_ref().map(|d| Library::new(d.join("library")));
         let session_id = format!(
@@ -231,12 +236,22 @@ impl StencilApp {
                 }
             }
         };
-        let path = std::env::temp_dir().join(name);
+        let base_dir = self
+            .services
+            .data_dir
+            .clone()
+            .unwrap_or_else(std::env::temp_dir);
+        let path = base_dir.join(name);
         if let Err(e) = std::fs::write(&path, bytes) {
             self.status = format!("print: {e}");
             return;
         }
-        self.status = match open_with_system(&path) {
+        let open_result = if let Some(open_url) = &self.services.open_url {
+            open_url(&path.to_string_lossy())
+        } else {
+            open_with_system(&path)
+        };
+        self.status = match open_result {
             Ok(()) => "opened the page to print (print at 100 %)".to_string(),
             Err(e) => format!("print: {e}; the PDF is at {}", path.display()),
         };
@@ -549,25 +564,33 @@ fn item_title(item: &stencilcraft_doc::library::LibraryItem) -> String {
 
 /// Open `path` with the system's default application.
 fn open_with_system(path: &std::path::Path) -> Result<(), String> {
-    #[cfg(target_os = "windows")]
-    let mut command = {
-        let mut c = std::process::Command::new("cmd");
-        c.args(["/C", "start", ""]).arg(path);
-        c
-    };
-    #[cfg(target_os = "macos")]
-    let mut command = {
-        let mut c = std::process::Command::new("open");
-        c.arg(path);
-        c
-    };
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    let mut command = {
-        let mut c = std::process::Command::new("xdg-open");
-        c.arg(path);
-        c
-    };
-    command.spawn().map(|_| ()).map_err(|e| e.to_string())
+    #[cfg(target_env = "ohos")]
+    {
+        let _ = path;
+        Err("no host file opener configured".to_string())
+    }
+    #[cfg(not(target_env = "ohos"))]
+    {
+        #[cfg(target_os = "windows")]
+        let mut command = {
+            let mut c = std::process::Command::new("cmd");
+            c.args(["/C", "start", ""]).arg(path);
+            c
+        };
+        #[cfg(target_os = "macos")]
+        let mut command = {
+            let mut c = std::process::Command::new("open");
+            c.arg(path);
+            c
+        };
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        let mut command = {
+            let mut c = std::process::Command::new("xdg-open");
+            c.arg(path);
+            c
+        };
+        command.spawn().map(|_| ()).map_err(|e| e.to_string())
+    }
 }
 
 #[cfg(test)]

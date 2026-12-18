@@ -126,7 +126,7 @@ impl StencilApp {
 mod tests {
     use super::*;
 
-    #[cfg(all(feature = "bluetooth", target_os = "linux"))]
+    #[cfg(all(feature = "bluetooth", target_os = "linux", not(target_env = "ohos")))]
     #[test]
     fn classic_picker_uses_selected_port_instead_of_stale_manual_address() {
         use stencilcraft_engine::HardwareCommand;

@@ -17,12 +17,15 @@ vectorcraft-pathops = { workspace = true }
 serde = { workspace = true }
 # The machine table (`machines.toml`); MIT OR Apache-2.0, wasm-buildable.
 toml = { version = "1", default-features = false, features = ["std", "serde", "parse"] }
+
+[target.'cfg(all(not(target_arch = "wasm32"), not(target_env = "ohos")))'.dependencies]
 serialport = { version = "4", optional = true, default-features = false }
-# `nusb` has no FreeBSD backend. The browser uses its asynchronous WebUSB backend.
-[target.'cfg(not(target_os = "freebsd"))'.dependencies]
+
+# `nusb` has no FreeBSD or OpenHarmony backend. The browser uses its asynchronous WebUSB backend.
+[target.'cfg(all(not(target_os = "freebsd"), not(target_env = "ohos")))'.dependencies]
 nusb = { version = "0.2.9", optional = true }
 
-[target.'cfg(target_os = "linux")'.dependencies]
+[target.'cfg(all(target_os = "linux", not(target_env = "ohos")))'.dependencies]
 bluer = { version = "0.17.4", optional = true, features = ["rfcomm", "bluetoothd"] }
 tokio = { version = "1", optional = true, features = ["rt", "net", "time", "io-util"] }
 futures-util = { version = "0.3", optional = true }
